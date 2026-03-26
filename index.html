@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classic TV Ads Downloader</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #1a1a2e; --surface: #16213e; --card: #0f3460;
+    --accent: #e94560; --accent2: #533483; --text: #eee; --muted: #999;
+    --green: #4ecca3; --orange: #f0a500; --red: #e94560;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  header { background: var(--surface); padding: 0.75rem 1.5rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-bottom: 2px solid var(--accent); position: sticky; top: 0; z-index: 100; }
+  header h1 { font-size: 1.2rem; white-space: nowrap; }
+  .search-box { flex: 1; min-width: 180px; }
+  .search-box input { width: 100%; padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid #444; background: var(--bg); color: var(--text); font-size: 0.95rem; }
+  .search-box input:focus { outline: none; border-color: var(--accent); }
+  .header-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  .header-actions span { color: var(--muted); font-size: 0.8rem; }
+
+  .layout { display: flex; height: calc(100vh - 56px); }
+  .main-panel { flex: 1; overflow-y: auto; padding: 1rem; }
+  .queue-panel { width: 360px; background: var(--surface); border-left: 2px solid var(--accent2); overflow-y: auto; display: flex; flex-direction: column; }
+  .queue-panel h2 { padding: 0.75rem 1rem; font-size: 0.95rem; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
+
+  .letter-bar { display: flex; gap: 3px; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .letter-bar button { background: var(--surface); color: var(--text); border: 1px solid #444; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; }
+  .letter-bar button.active, .letter-bar button:hover { background: var(--accent); border-color: var(--accent); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; }
+  .card { background: var(--card); border-radius: 8px; overflow: hidden; position: relative; transition: transform 0.15s; cursor: pointer; }
+  .card:hover { transform: translateY(-2px); }
+  .card.selected { outline: 2px solid var(--green); }
+  .card video { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; display: block; }
+  .card-info { padding: 0.4rem 0.6rem; display: flex; align-items: center; gap: 0.4rem; }
+  .card-info input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--green); flex-shrink: 0; cursor: pointer; }
+  .card-info label { font-size: 0.8rem; cursor: pointer; flex: 1; line-height: 1.3; }
+  .card .dl-badge { position: absolute; top: 6px; right: 6px; background: var(--green); color: #000; font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  .card .proc-badge { position: absolute; top: 6px; right: 6px; background: var(--accent2); color: #fff; font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  .card .play-overlay { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .card:hover .play-overlay.has-local { opacity: 1; }
+  .play-overlay svg { width: 44px; height: 44px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+
+  .view-toggle { display: flex; gap: 2px; background: #222; border-radius: 6px; padding: 2px; }
+  .view-toggle button { background: transparent; color: var(--muted); border: none; padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 0.78rem; }
+  .view-toggle button.active { background: var(--accent); color: #fff; }
+
+  .queue-list { flex: 1; overflow-y: auto; }
+  .q-item { padding: 0.5rem 0.75rem; border-bottom: 1px solid #222; display: flex; flex-direction: column; gap: 3px; }
+  .q-item .q-name { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-item .q-row { display: flex; align-items: center; gap: 0.4rem; }
+  .q-item .q-bar { flex: 1; height: 5px; background: #333; border-radius: 3px; overflow: hidden; }
+  .q-item .q-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+  .q-item .q-status { font-size: 0.72rem; min-width: 75px; text-align: right; }
+  .q-item .q-cancel { background: none; border: none; color: var(--red); cursor: pointer; font-size: 0.75rem; padding: 0; }
+  .q-item .q-play { background: none; border: none; color: var(--green); cursor: pointer; font-size: 0.85rem; padding: 0; }
+  .status-queued .q-bar-fill { background: var(--orange); width: 5%; }
+  .status-queued .q-status { color: var(--orange); }
+  .status-downloading .q-bar-fill { background: var(--accent); width: 33%; animation: pulse 1.5s ease-in-out infinite; }
+  .status-downloading .q-status { color: var(--accent); }
+  .status-downloaded .q-bar-fill { background: var(--accent2); width: 50%; }
+  .status-downloaded .q-status { color: var(--accent2); }
+  .status-processing .q-bar-fill { background: var(--accent2); width: 75%; animation: pulse 1.5s ease-in-out infinite; }
+  .status-processing .q-status { color: var(--accent2); }
+  .status-complete .q-bar-fill { background: var(--green); width: 100%; }
+  .status-complete .q-status { color: var(--green); }
+  .status-error .q-bar-fill { background: var(--red); width: 100%; }
+  .status-error .q-status { color: var(--red); }
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:0.5 } }
+
+  .queue-actions { padding: 0.5rem 0.75rem; border-top: 1px solid #333; display: flex; gap: 0.4rem; align-items: center; }
+
+  button, .btn { padding: 0.4rem 0.8rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-weight: 500; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-accent:hover { opacity: 0.9; }
+  .btn-accent:disabled { opacity: 0.4; cursor: default; }
+  .btn-green { background: var(--green); color: #000; }
+  .btn-green:hover { opacity: 0.9; }
+  .btn-green:disabled { opacity: 0.4; cursor: default; }
+  .btn-secondary { background: #333; color: var(--text); }
+  .btn-secondary:hover { background: #444; }
+  .btn-small { padding: 0.25rem 0.5rem; font-size: 0.72rem; }
+
+  .count { color: var(--muted); font-size: 0.8rem; margin-bottom: 0.5rem; }
+  .empty-msg { color: var(--muted); text-align: center; padding: 1.5rem; font-size: 0.85rem; }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 200; display: none; align-items: center; justify-content: center; flex-direction: column; }
+  .modal-overlay.open { display: flex; }
+  .modal-content { position: relative; max-width: 900px; width: 90%; }
+  .modal-content video { width: 100%; border-radius: 8px; background: #000; }
+  .modal-title { color: var(--text); font-size: 1rem; margin-bottom: 0.5rem; text-align: center; }
+  .modal-close { position: absolute; top: -36px; right: 0; background: none; border: none; color: var(--text); font-size: 1.8rem; cursor: pointer; line-height: 1; }
+  .modal-nav { display: flex; gap: 0.75rem; margin-top: 0.5rem; align-items: center; justify-content: center; }
+  .modal-nav button { background: var(--surface); color: var(--text); border: 1px solid #444; padding: 5px 14px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+  .modal-nav button:hover { background: #333; }
+  .modal-nav button:disabled { opacity: 0.3; cursor: default; }
+
+  .settings-modal { max-width: 700px; width: 92%; max-height: 90vh; overflow-y: auto; background: var(--surface); border-radius: 12px; padding: 1.5rem; }
+  .settings-modal h2 { margin-bottom: 1rem; font-size: 1.1rem; }
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .settings-section { background: var(--bg); border-radius: 8px; padding: 1rem; }
+  .settings-section h3 { font-size: 0.85rem; color: var(--accent); margin-bottom: 0.75rem; }
+  .field { margin-bottom: 0.6rem; }
+  .field label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 3px; }
+  .field input, .field select { width: 100%; padding: 0.35rem 0.6rem; background: var(--surface); color: var(--text); border: 1px solid #444; border-radius: 4px; font-size: 0.85rem; }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .field .hint { font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+  .field-row { display: flex; gap: 0.5rem; }
+  .field-row .field { flex: 1; }
+  .settings-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
+
+  .crop-preview { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 6px; overflow: hidden; margin-bottom: 0.75rem; }
+  .crop-preview video { width: 100%; height: 100%; object-fit: contain; }
+  .crop-overlay { position: absolute; inset: 0; pointer-events: none; }
+  .crop-shade-top, .crop-shade-bottom, .crop-shade-left, .crop-shade-right {
+    position: absolute; background: rgba(233,69,96,0.4);
+  }
+  .crop-shade-top { top: 0; left: 0; right: 0; }
+  .crop-shade-bottom { bottom: 0; left: 0; right: 0; }
+  .crop-shade-left { left: 0; }
+  .crop-shade-right { right: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Classic TV Ads</h1>
+  <div class="search-box">
+    <input type="text" id="search" placeholder="Filter ads..." autofocus>
+  </div>
+  <div class="header-actions">
+    <div class="view-toggle">
+      <button id="viewAll" class="active" onclick="setView('all')">All Ads</button>
+      <button id="viewDl" onclick="setView('downloaded')">Downloaded</button>
+      <button id="viewProc" onclick="setView('processed')">Processed</button>
+    </div>
+    <span id="selectedCount">0 selected</span>
+    <button class="btn btn-small btn-secondary" onclick="selectAll()">Select Visible</button>
+    <button class="btn btn-small btn-secondary" onclick="deselectAll()">Deselect</button>
+    <button class="btn btn-accent" id="dlBtn" onclick="queueSelected()" disabled>Download</button>
+    <button class="btn btn-green" id="procBtn" onclick="processSelected()" disabled>Re-process</button>
+    <button class="btn btn-small btn-green" onclick="reprocessAll()">Re-process All</button>
+    <button class="btn btn-small btn-secondary" onclick="openSettings()">Settings</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="main-panel">
+    <div class="letter-bar" id="letterBar"></div>
+    <div class="count" id="visibleCount"></div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="queue-panel">
+    <h2>
+      Queue
+      <span>
+        <button class="btn btn-small btn-secondary" id="pauseBtn" onclick="togglePause()">Pause</button>
+        <button class="btn btn-small btn-secondary" onclick="clearDone()">Clear Done</button>
+      </span>
+    </h2>
+    <div class="queue-list" id="queueList">
+      <div class="empty-msg">Select ads and click Download</div>
+    </div>
+    <div class="queue-actions">
+      <span id="queueStats" style="font-size:0.75rem;color:var(--muted);flex:1"></span>
+    </div>
+  </div>
+</div>
+
+<!-- Video player modal -->
+<div class="modal-overlay" id="playerModal">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closePlayer()">&times;</button>
+    <div class="modal-title" id="playerTitle"></div>
+    <video id="playerVideo" controls autoplay></video>
+    <div class="modal-nav">
+      <button onclick="playerNav(-1)" id="prevBtn">Prev</button>
+      <span id="playerIndex" style="color:var(--muted);font-size:0.8rem"></span>
+      <button onclick="playerNav(1)" id="nextBtn">Next</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="settings-modal">
+    <h2>Processing Settings</h2>
+    <div class="settings-grid">
+      <div class="settings-section" style="grid-column: 1 / -1;">
+        <h3>Folders</h3>
+        <div class="field-row">
+          <div class="field">
+            <label>Download Folder</label>
+            <input type="text" id="s_download_dir" placeholder="/path/to/videos">
+            <div class="hint">Where raw downloaded videos are saved</div>
+          </div>
+          <div class="field">
+            <label>Processed Folder</label>
+            <input type="text" id="s_processed_dir" placeholder="/path/to/processed">
+            <div class="hint">Where trimmed/cropped videos are saved</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Trim</h3>
+        <div class="field-row">
+          <div class="field">
+            <label>Trim Start (seconds)</label>
+            <input type="number" id="s_trim_start" min="0" step="0.5" value="7">
+            <div class="hint">Remove from beginning</div>
+          </div>
+          <div class="field">
+            <label>Trim End (seconds)</label>
+            <input type="number" id="s_trim_end" min="0" step="0.5" value="0">
+            <div class="hint">Remove from end</div>
+          </div>
+          <div class="field">
+            <label>Freeze Last Frame (seconds)</label>
+            <input type="number" id="s_freeze_end" min="0" step="0.5" value="0">
+            <div class="hint">Hold final frame as a still</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Workflow</h3>
+        <div class="field" style="margin-bottom:0.75rem">
+          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.85rem;color:var(--text)">
+            <input type="checkbox" id="s_auto_process" checked style="width:16px;height:16px;accent-color:var(--green)">
+            Auto-process after download
+          </label>
+          <div class="hint">Automatically trim, crop &amp; encode each video right after downloading</div>
+        </div>
+        <h3>Encoding</h3>
+        <div class="field">
+          <label>Quality (CRF)</label>
+          <input type="range" id="s_crf" min="16" max="32" value="23" oninput="document.getElementById('crfVal').textContent=this.value">
+          <div class="hint"><span id="crfVal">23</span> &mdash; Lower = better quality, bigger file. 18 = near-lossless, 23 = balanced, 28 = smaller</div>
+        </div>
+        <div class="field">
+          <label>Preset</label>
+          <select id="s_preset">
+            <option value="ultrafast">ultrafast (big file, fast)</option>
+            <option value="veryfast">veryfast</option>
+            <option value="fast">fast</option>
+            <option value="medium" selected>medium (balanced)</option>
+            <option value="slow">slow (smaller, slow)</option>
+            <option value="veryslow">veryslow (smallest, very slow)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Audio Bitrate</label>
+          <select id="s_audio_bitrate">
+            <option value="96k">96k</option>
+            <option value="128k" selected>128k</option>
+            <option value="192k">192k</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-section" style="grid-column: 1 / -1;">
+        <h3>Crop (remove borders)</h3>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.75rem">
+          Set pixels to crop from each edge. Red shading shows what gets removed.
+        </p>
+        <div class="field" style="max-width:300px;margin-bottom:0.75rem">
+          <label>Preview Video</label>
+          <select id="cropPreviewSelect" onchange="loadCropPreview()">
+            <option value="">-- select a downloaded video --</option>
+          </select>
+        </div>
+        <div class="crop-preview" id="cropPreview">
+          <video id="cropVideo" muted loop></video>
+          <div class="crop-overlay">
+            <div class="crop-shade-top" id="shadeTop"></div>
+            <div class="crop-shade-bottom" id="shadeBottom"></div>
+            <div class="crop-shade-left" id="shadeLeft"></div>
+            <div class="crop-shade-right" id="shadeRight"></div>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Top (px)</label><input type="number" id="s_crop_top" min="0" value="0" oninput="updateCropOverlay()"></div>
+          <div class="field"><label>Bottom (px)</label><input type="number" id="s_crop_bottom" min="0" value="0" oninput="updateCropOverlay()"></div>
+          <div class="field"><label>Left (px)</label><input type="number" id="s_crop_left" min="0" value="0" oninput="updateCropOverlay()"></div>
+          <div class="field"><label>Right (px)</label><input type="number" id="s_crop_right" min="0" value="0" oninput="updateCropOverlay()"></div>
+        </div>
+      </div>
+
+      <div class="settings-section" style="grid-column: 1 / -1;">
+        <h3>Output Resolution</h3>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.75rem">
+          Leave at 0 to keep original size (after crop). Set one and leave other at 0 to auto-scale.
+        </p>
+        <div class="field-row" style="max-width:400px;">
+          <div class="field"><label>Width (0 = auto)</label><input type="number" id="s_output_width" min="0" step="2" value="0"></div>
+          <div class="field"><label>Height (0 = auto)</label><input type="number" id="s_output_height" min="0" step="2" value="0"></div>
+        </div>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="btn btn-secondary" onclick="closeSettings()">Cancel</button>
+      <button class="btn btn-accent" onclick="saveSettings()">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const playSvg = `<svg viewBox="0 0 48 48" fill="white"><circle cx="24" cy="24" r="22" fill="rgba(0,0,0,0.4)" stroke="white" stroke-width="2"/><polygon points="18,12 38,24 18,36" fill="white"/></svg>`;
+
+const STATUS_LABELS = {
+  queued: "queued",
+  downloading: "downloading...",
+  downloaded: "downloaded",
+  processing: "processing...",
+  complete: "done",
+  error: "error",
+};
+
+let ads = [];
+let selected = new Set();
+let activeLetter = "ALL";
+let downloadedFiles = new Set();
+let processedFiles = new Set();
+let currentView = "all";
+let playerList = [];
+let playerIndex = -1;
+let settings = {};
+let cropVideoInfo = null;
+
+async function init() {
+  const [adsRes, settingsRes] = await Promise.all([fetch("/api/ads"), fetch("/api/settings")]);
+  ads = await adsRes.json();
+  settings = await settingsRes.json();
+  await refreshDownloaded();
+  buildLetterBar();
+  renderGrid();
+  pollQueue();
+}
+
+async function refreshDownloaded() {
+  try {
+    const [dlRes, procRes] = await Promise.all([fetch("/api/downloaded"), fetch("/api/processed")]);
+    downloadedFiles = new Set(await dlRes.json());
+    processedFiles = new Set(await procRes.json());
+  } catch {}
+}
+
+function filenameFromUrl(url) { return url.split("/").pop(); }
+function isDownloaded(ad) { return downloadedFiles.has(filenameFromUrl(ad.url)); }
+function isProcessed(ad) { return processedFiles.has(filenameFromUrl(ad.url)); }
+
+function setView(view) {
+  currentView = view;
+  document.getElementById("viewAll").classList.toggle("active", view === "all");
+  document.getElementById("viewDl").classList.toggle("active", view === "downloaded");
+  document.getElementById("viewProc").classList.toggle("active", view === "processed");
+  renderGrid();
+}
+
+function buildLetterBar() {
+  const letters = ["ALL", ...new Set(ads.map(a => a.name[0].toUpperCase())).values()].sort((a, b) => {
+    if (a === "ALL") return -1; if (b === "ALL") return 1;
+    return a.localeCompare(b);
+  });
+  document.getElementById("letterBar").innerHTML = letters.map(l =>
+    `<button class="${l === activeLetter ? 'active' : ''}" onclick="filterLetter('${l}')">${l}</button>`
+  ).join("");
+}
+
+function filterLetter(letter) { activeLetter = letter; buildLetterBar(); renderGrid(); }
+
+function getVisible() {
+  const q = document.getElementById("search").value.toLowerCase();
+  return ads.filter(a => {
+    if (currentView === "downloaded" && !isDownloaded(a)) return false;
+    if (currentView === "processed" && !isProcessed(a)) return false;
+    if (activeLetter !== "ALL" && a.name[0].toUpperCase() !== activeLetter) return false;
+    if (q && !a.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function renderGrid() {
+  const visible = getVisible();
+  const dlCount = ads.filter(a => isDownloaded(a)).length;
+  const procCount = ads.filter(a => isProcessed(a)).length;
+  document.getElementById("visibleCount").textContent = `Showing ${visible.length} of ${ads.length} ads`;
+  document.getElementById("viewDl").textContent = `Downloaded (${dlCount})`;
+  document.getElementById("viewProc").textContent = `Processed (${procCount})`;
+
+  const grid = document.getElementById("grid");
+  grid.innerHTML = visible.map((a, i) => {
+    const checked = selected.has(a.url) ? "checked" : "";
+    const selClass = selected.has(a.url) ? "selected" : "";
+    const dl = isDownloaded(a), proc = isProcessed(a);
+    let badge = "";
+    if (proc) badge = `<span class="proc-badge">PROCESSED</span>`;
+    else if (dl) badge = `<span class="dl-badge">DOWNLOADED</span>`;
+    const canPlay = dl || proc;
+    const overlay = canPlay ? `<div class="play-overlay has-local">${playSvg}</div>` : "";
+    const videoSrc = (currentView === "processed" && proc)
+      ? `/processed/${filenameFromUrl(a.url)}` : a.url;
+    return `
+      <div class="card ${selClass}" data-url="${a.url}">
+        <video src="${videoSrc}" preload="none" muted
+          onmouseenter="this.play()" onmouseleave="this.pause();this.currentTime=0"
+          onclick="event.preventDefault(); openPlayer('${a.url}')"></video>
+        ${badge}${overlay}
+        <div class="card-info">
+          <input type="checkbox" id="cb-${i}" ${checked}
+            onchange="toggleSelect('${a.url}', this.checked)">
+          <label for="cb-${i}">${a.name}</label>
+        </div>
+      </div>`;
+  }).join("");
+  updateSelectedCount();
+}
+
+function toggleSelect(url, on) {
+  if (on) selected.add(url); else selected.delete(url);
+  document.querySelectorAll(`.card[data-url="${CSS.escape(url)}"]`).forEach(c =>
+    c.classList.toggle("selected", on));
+  updateSelectedCount();
+}
+
+function updateSelectedCount() {
+  const n = selected.size;
+  document.getElementById("selectedCount").textContent = `${n} selected`;
+  document.getElementById("dlBtn").disabled = n === 0;
+  const canProcess = [...selected].some(url => {
+    const ad = ads.find(a => a.url === url);
+    return ad && isDownloaded(ad);
+  });
+  document.getElementById("procBtn").disabled = !canProcess;
+}
+
+function selectAll() { getVisible().forEach(a => selected.add(a.url)); renderGrid(); }
+function deselectAll() { selected.clear(); renderGrid(); }
+
+async function queueSelected() {
+  const items = ads.filter(a => selected.has(a.url)).map(a => ({url: a.url, name: a.name}));
+  if (!items.length) return;
+  await fetch("/api/download", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items}) });
+  selected.clear();
+  renderGrid();
+}
+
+async function processSelected() {
+  const items = ads.filter(a => selected.has(a.url) && isDownloaded(a)).map(a => ({url: a.url, name: a.name}));
+  if (!items.length) return;
+  await fetch("/api/process", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items}) });
+  selected.clear();
+  renderGrid();
+}
+
+async function reprocessAll() {
+  const items = ads.filter(a => isDownloaded(a)).map(a => ({url: a.url, name: a.name}));
+  if (!items.length) return;
+  if (!confirm(`Re-process all ${items.length} downloaded videos with current settings?`)) return;
+  await fetch("/api/process", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items}) });
+  selected.clear();
+  renderGrid();
+}
+
+// ── Unified queue ───────────────────────────────────────────
+let isPaused = false;
+
+async function togglePause() {
+  await fetch(isPaused ? "/api/resume" : "/api/pause", {method: "POST"});
+}
+
+async function pollQueue() {
+  try {
+    const res = await fetch("/api/queue");
+    const data = await res.json();
+    const q = data.items || [];
+    isPaused = data.paused || false;
+    const btn = document.getElementById("pauseBtn");
+    btn.textContent = isPaused ? "Resume" : "Pause";
+    btn.style.background = isPaused ? "var(--orange)" : "";
+    btn.style.color = isPaused ? "#000" : "";
+    renderQueue(q);
+    const oldDl = downloadedFiles.size, oldProc = processedFiles.size;
+    await refreshDownloaded();
+    if (downloadedFiles.size !== oldDl || processedFiles.size !== oldProc) renderGrid();
+  } catch {}
+  setTimeout(pollQueue, 1500);
+}
+
+function renderQueue(q) {
+  const el = document.getElementById("queueList");
+  if (!q.length) {
+    el.innerHTML = '<div class="empty-msg">Select ads and click Download</div>';
+    document.getElementById("queueStats").textContent = "";
+    return;
+  }
+  const done = q.filter(x => x.status === "complete").length;
+  const errs = q.filter(x => x.status === "error").length;
+  document.getElementById("queueStats").textContent =
+    `${done}/${q.length} complete${errs ? ` / ${errs} errors` : ""}`;
+
+  el.innerHTML = q.map(item => {
+    const fn = item.filename || item.url.split("/").pop();
+    const isComplete = item.status === "complete";
+    const playLink = isComplete ? `<button class="q-play" onclick="openPlayerByFilename('${fn}')">&#9654;</button>` : "";
+    const cancelBtn = item.status === "queued" ? `<button class="q-cancel" onclick="cancelItem('${item.url}')">&#x2715;</button>` : "";
+    return `
+    <div class="q-item status-${item.status}">
+      <div class="q-name" title="${item.name}">${item.name}</div>
+      <div class="q-row">
+        <div class="q-bar"><div class="q-bar-fill"></div></div>
+        <span class="q-status">${STATUS_LABELS[item.status] || item.status}</span>
+        ${playLink}${cancelBtn}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function clearDone() {
+  await fetch("/api/clear-done", {method: "POST"});
+}
+async function cancelItem(url) {
+  await fetch("/api/cancel", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url})});
+}
+
+// ── Video player ────────────────────────────────────────────
+function openPlayer(url) {
+  const ad = ads.find(a => a.url === url);
+  if (!ad) return;
+  playerList = getVisible().filter(a => isDownloaded(a) || isProcessed(a));
+  playerIndex = playerList.findIndex(a => a.url === url);
+  if (playerIndex === -1) { playerList = [ad]; playerIndex = 0; }
+  showPlayer();
+}
+
+function showPlayer() {
+  const ad = playerList[playerIndex];
+  const video = document.getElementById("playerVideo");
+  const proc = isProcessed(ad), dl = isDownloaded(ad);
+  if (proc) video.src = `/processed/${filenameFromUrl(ad.url)}`;
+  else if (dl) video.src = `/videos/${filenameFromUrl(ad.url)}`;
+  else video.src = ad.url;
+  document.getElementById("playerTitle").textContent = ad.name + (proc ? " (processed)" : "");
+  document.getElementById("playerIndex").textContent = `${playerIndex + 1} / ${playerList.length}`;
+  document.getElementById("prevBtn").disabled = playerIndex <= 0;
+  document.getElementById("nextBtn").disabled = playerIndex >= playerList.length - 1;
+  document.getElementById("playerModal").classList.add("open");
+  video.play();
+}
+
+function closePlayer() {
+  const video = document.getElementById("playerVideo");
+  video.pause(); video.src = "";
+  document.getElementById("playerModal").classList.remove("open");
+}
+
+function playerNav(dir) {
+  const next = playerIndex + dir;
+  if (next < 0 || next >= playerList.length) return;
+  playerIndex = next; showPlayer();
+}
+
+function openPlayerByFilename(fn) {
+  const ad = ads.find(a => filenameFromUrl(a.url) === fn);
+  if (ad) openPlayer(ad.url);
+}
+
+document.getElementById("playerModal").addEventListener("click", (e) => {
+  if (e.target === document.getElementById("playerModal")) closePlayer();
+});
+document.addEventListener("keydown", (e) => {
+  if (document.getElementById("settingsModal").classList.contains("open")) {
+    if (e.key === "Escape") closeSettings();
+    return;
+  }
+  if (!document.getElementById("playerModal").classList.contains("open")) return;
+  if (e.key === "Escape") closePlayer();
+  if (e.key === "ArrowLeft") playerNav(-1);
+  if (e.key === "ArrowRight") playerNav(1);
+});
+
+// ── Settings ────────────────────────────────────────────────
+async function openSettings() {
+  const res = await fetch("/api/settings");
+  settings = await res.json();
+  document.getElementById("s_download_dir").value = settings.download_dir || "";
+  document.getElementById("s_processed_dir").value = settings.processed_dir || "";
+  document.getElementById("s_trim_start").value = settings.trim_start;
+  document.getElementById("s_trim_end").value = settings.trim_end;
+  document.getElementById("s_freeze_end").value = settings.freeze_end || 0;
+  document.getElementById("s_crop_top").value = settings.crop_top;
+  document.getElementById("s_crop_bottom").value = settings.crop_bottom;
+  document.getElementById("s_crop_left").value = settings.crop_left;
+  document.getElementById("s_crop_right").value = settings.crop_right;
+  document.getElementById("s_output_width").value = settings.output_width;
+  document.getElementById("s_output_height").value = settings.output_height;
+  document.getElementById("s_crf").value = settings.crf;
+  document.getElementById("crfVal").textContent = settings.crf;
+  document.getElementById("s_preset").value = settings.preset;
+  document.getElementById("s_audio_bitrate").value = settings.audio_bitrate;
+  document.getElementById("s_auto_process").checked = settings.auto_process !== false;
+
+  const sel = document.getElementById("cropPreviewSelect");
+  const dlAds = ads.filter(a => isDownloaded(a));
+  sel.innerHTML = '<option value="">-- select a downloaded video --</option>' +
+    dlAds.map(a => `<option value="${filenameFromUrl(a.url)}">${a.name}</option>`).join("");
+
+  document.getElementById("settingsModal").classList.add("open");
+  updateCropOverlay();
+}
+
+function closeSettings() {
+  document.getElementById("settingsModal").classList.remove("open");
+  const v = document.getElementById("cropVideo");
+  v.pause(); v.src = "";
+}
+
+async function loadCropPreview() {
+  const filename = document.getElementById("cropPreviewSelect").value;
+  const v = document.getElementById("cropVideo");
+  if (!filename) { v.src = ""; cropVideoInfo = null; updateCropOverlay(); return; }
+  try {
+    const res = await fetch(`/api/video-info/${filename}`);
+    cropVideoInfo = await res.json();
+  } catch { cropVideoInfo = null; }
+  v.src = `/videos/${filename}`;
+  v.currentTime = parseFloat(document.getElementById("s_trim_start").value) || 0;
+  v.play();
+  updateCropOverlay();
+}
+
+function updateCropOverlay() {
+  const ct = parseInt(document.getElementById("s_crop_top").value) || 0;
+  const cb = parseInt(document.getElementById("s_crop_bottom").value) || 0;
+  const cl = parseInt(document.getElementById("s_crop_left").value) || 0;
+  const cr = parseInt(document.getElementById("s_crop_right").value) || 0;
+  let topPct = 0, bottomPct = 0, leftPct = 0, rightPct = 0;
+  if (cropVideoInfo && cropVideoInfo.width > 0) {
+    topPct = (ct / cropVideoInfo.height) * 100;
+    bottomPct = (cb / cropVideoInfo.height) * 100;
+    leftPct = (cl / cropVideoInfo.width) * 100;
+    rightPct = (cr / cropVideoInfo.width) * 100;
+  }
+  document.getElementById("shadeTop").style.height = topPct + "%";
+  document.getElementById("shadeBottom").style.height = bottomPct + "%";
+  const st = document.getElementById("shadeLeft").style;
+  st.top = topPct + "%"; st.bottom = bottomPct + "%"; st.width = leftPct + "%";
+  const sr = document.getElementById("shadeRight").style;
+  sr.top = topPct + "%"; sr.bottom = bottomPct + "%"; sr.width = rightPct + "%";
+}
+
+async function saveSettings() {
+  const s = {
+    download_dir: document.getElementById("s_download_dir").value.trim(),
+    processed_dir: document.getElementById("s_processed_dir").value.trim(),
+    trim_start: parseFloat(document.getElementById("s_trim_start").value) || 0,
+    trim_end: parseFloat(document.getElementById("s_trim_end").value) || 0,
+    freeze_end: parseFloat(document.getElementById("s_freeze_end").value) || 0,
+    crop_top: parseInt(document.getElementById("s_crop_top").value) || 0,
+    crop_bottom: parseInt(document.getElementById("s_crop_bottom").value) || 0,
+    crop_left: parseInt(document.getElementById("s_crop_left").value) || 0,
+    crop_right: parseInt(document.getElementById("s_crop_right").value) || 0,
+    output_width: parseInt(document.getElementById("s_output_width").value) || 0,
+    output_height: parseInt(document.getElementById("s_output_height").value) || 0,
+    crf: parseInt(document.getElementById("s_crf").value) || 23,
+    preset: document.getElementById("s_preset").value,
+    audio_bitrate: document.getElementById("s_audio_bitrate").value,
+    auto_process: document.getElementById("s_auto_process").checked,
+  };
+  const res = await fetch("/api/settings", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(s)
+  });
+  settings = await res.json();
+  closeSettings();
+}
+
+document.getElementById("search").addEventListener("input", renderGrid);
+init();
+</script>
+</body>
+</html>

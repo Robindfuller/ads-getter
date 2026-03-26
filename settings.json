@@ -1,0 +1,17 @@
+{
+  "download_dir": "/run/media/rdf/250GB/ads/downloads",
+  "processed_dir": "/run/media/rdf/250GB/ads/processed",
+  "trim_start": 7,
+  "trim_end": 5.3,
+  "crop_top": 95,
+  "crop_bottom": 103,
+  "crop_left": 179,
+  "crop_right": 174,
+  "output_width": 854,
+  "output_height": 480,
+  "crf": 23,
+  "preset": "medium",
+  "audio_bitrate": "128k",
+  "auto_process": true,
+  "freeze_end": 1.7
+}
